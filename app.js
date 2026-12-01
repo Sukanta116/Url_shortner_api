@@ -6,6 +6,10 @@ const dotenv = require("dotenv");
 const path = require("path");
 const cookieParser = require("cookie-parser");
 
+dotenv.config();
+const session = require("express-session");
+const passport = require("./config/passport");
+
 const {
   loginValidator,
   loginValidationHandler,
@@ -22,9 +26,9 @@ const {
 
 const authenticate = require("./midlewares/authenticate");
 
-const { urlShortner, allLink, urlRedirect } = require("./controllers/urlMaker");
+const { googleLoginSuccess } = require("./controllers/googleAuth");
 
-dotenv.config();
+const { urlShortner, allLink, urlRedirect } = require("./controllers/urlMaker");
 
 const app = express();
 
@@ -37,6 +41,42 @@ mongoose
   .connect(process.env.DB_CONNECTION_STRING)
   .then(() => console.log("Database Connected....."))
   .catch((err) => console.log(err.message));
+
+//! Express-Session
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+
+    cookie: {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+    },
+  }),
+);
+
+app.use(passport.initialize());
+
+//? Route 1: Start Google authentication
+app.get(
+  "/auth/google",
+  passport.authenticate("google", {
+    scope: ["profile", "email"],
+  }),
+);
+
+//? Route 2: Google redirects here after authentication
+app.get(
+  "/auth/google/callback",
+
+  passport.authenticate("google", {
+    failureRedirect: "/?error=google_auth_failed",
+    session: false,
+  }),
+  googleLoginSuccess,
+);
 
 // !Routes
 app.get("/", (req, res) => {
