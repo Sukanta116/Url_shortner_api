@@ -9,36 +9,31 @@ passport.use(
       clientID: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
       callbackURL: process.env.GOOGLE_CALLBACK_URL,
-      scope: ["profile", "email"],
     },
 
     async (accessToken, refreshToken, profile, done) => {
       try {
         const googleId = profile.id;
 
-        const email = profile.email?.[0].value?.toLowerCase();
+        const email = profile.emails?.[0]?.value?.toLowerCase();
 
         const emailVerified = profile._json?.email_verified;
 
-        if (!email || !emailVerified) {
+        if (!email || emailVerified !== true) {
           return done(null, false);
         }
 
-        const user = await User.findone({ googleId });
+        let user = await User.findOne({ googleId });
 
         if (user) {
           return done(null, user);
         }
 
-        user = await User.findone({ email });
+        user = await User.findOne({ email });
 
         if (user) {
-          if (!user.googleId) {
-            user.googleId = googleId;
-            await user.save();
-          }
-
-          return done(null, user);
+          // Existing account: require explicit account linking.
+          return done(null, false);
         }
 
         user = await User.create({
@@ -51,6 +46,7 @@ passport.use(
 
         return done(null, user);
       } catch (error) {
+        console.error("Google Strategy Error:", error);
         return done(error, null);
       }
     },
